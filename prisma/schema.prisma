@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  PLAYER
+  ADMIN
+}
+
+enum League {
+  DEMIR
+  BRONZ
+  GUMUS
+  ALTIN
+  ELMAS
+}
+
+enum Difficulty {
+  KOLAY
+  ORTA
+  ZOR
+}
+
+enum QuestTargetType {
+  PAGES
+  QUOTES
+  DISCUSSIONS
+  FINISH_BOOK
+}
+
+enum PointAction {
+  READING_PROGRESS
+  FINISH_BOOK
+  QUOTE
+  DISCUSSION_TOPIC
+  DISCUSSION_POST
+  STREAK_BONUS
+  QUEST_COMPLETE
+}
+
+enum BadgeRuleType {
+  TOTAL_PAGES
+  TOTAL_QUOTES
+  TOTAL_DISCUSSIONS
+  FINISHED_BOOKS
+  DISTINCT_CATEGORIES
+  STREAK_DAYS
+  COMPLETED_QUESTS
+}
+
+model User {
+  id             Int       @id @default(autoincrement())
+  name           String
+  email          String    @unique
+  passwordHash   String
+  role           Role      @default(PLAYER)
+  totalXp        Int       @default(0)
+  league         League    @default(DEMIR)
+  streakDays     Int       @default(0)
+  lastActivityAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  interests        Category[]        @relation("UserInterests")
+  addedBooks       Book[]            @relation("AddedBooks")
+  readingProgress  ReadingProgress[]
+  quotes           Quote[]
+  discussionTopics DiscussionTopic[]
+  discussionPosts  DiscussionPost[]
+  userQuests       UserQuest[]
+  pointLogs        PointLog[]
+  userBadges       UserBadge[]
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  slug        String   @unique
+  description String   @default("")
+  createdAt   DateTime @default(now())
+
+  books            Book[]
+  discussionTopics DiscussionTopic[]
+  quests           Quest[]
+  interestedUsers  User[]            @relation("UserInterests")
+}
+
+model Book {
+  id            Int      @id @default(autoincrement())
+  title         String
+  author        String
+  totalPages    Int
+  coverUrl      String?
+  summary       String   @default("")
+  isRecommended Boolean  @default(false)
+  categoryId    Int
+  addedById     Int?
+  createdAt     DateTime @default(now())
+
+  category         Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  addedBy          User?             @relation("AddedBooks", fields: [addedById], references: [id], onDelete: SetNull)
+  readingProgress  ReadingProgress[]
+  quotes           Quote[]
+  discussionTopics DiscussionTopic[]
+  quests           Quest[]
+
+  @@index([categoryId])
+}
+
+model ReadingProgress {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  bookId      Int
+  currentPage Int       @default(0)
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+}
+
+model Quote {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  bookId     Int
+  pageNumber Int
+  content    String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId, pageNumber])
+  @@index([userId])
+}
+
+model DiscussionTopic {
+  id         Int      @id @default(autoincrement())
+  categoryId Int
+  authorId   Int
+  bookId     Int?
+  title      String
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  author   User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  book     Book?            @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  posts    DiscussionPost[]
+
+  @@index([categoryId])
+}
+
+model DiscussionPost {
+  id        Int      @id @default(autoincrement())
+  topicId   Int
+  authorId  Int
+  content   String
+  createdAt DateTime @default(now())
+
+  topic  DiscussionTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  author User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
+}
+
+model Quest {
+  id          Int             @id @default(autoincrement())
+  title       String          @unique
+  description String          @default("")
+  xpReward    Int
+  difficulty  Difficulty      @default(KOLAY)
+  targetType  QuestTargetType @default(PAGES)
+  targetCount Int             @default(25)
+  isActive    Boolean         @default(true)
+  startsAt    DateTime        @default(now())
+  endsAt      DateTime?
+  categoryId  Int?
+  bookId      Int?
+  createdAt   DateTime        @default(now())
+
+  category    Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  book        Book?       @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  completions UserQuest[]
+}
+
+model UserQuest {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  questId     Int
+  completedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest Quest @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questId])
+}
+
+model PointLog {
+  id          Int         @id @default(autoincrement())
+  userId      Int
+  action      PointAction
+  amount      Int
+  description String
+  referenceId Int?
+  createdAt   DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Badge {
+  id          Int           @id @default(autoincrement())
+  code        String        @unique
+  name        String
+  description String
+  icon        String        @default("award")
+  ruleType    BadgeRuleType
+  threshold   Int
+  createdAt   DateTime      @default(now())
+
+  awardedTo UserBadge[]
+}
+
+model UserBadge {
+  id       Int      @id @default(autoincrement())
+  userId   Int
+  badgeId  Int
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+}
